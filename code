@@ -1,0 +1,1232 @@
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Equal Voice — A Dialogue Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    :root {
+      --bg: #0B0F14;
+      --bg-secondary: #111921;
+      --card: #162031;
+      --card-hover: #1C2A3F;
+      --border: #253348;
+      --fg: #E4E9F0;
+      --fg-muted: #7B8FA6;
+      --accent: #D4A24E;
+      --accent-glow: rgba(212, 162, 78, 0.25);
+      --danger: #C75B3A;
+      --danger-glow: rgba(199, 91, 58, 0.2);
+      --success: #4EA87D;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, .serif { font-family: 'DM Serif Display', serif; }
+
+    .screen { display: none; min-height: 100vh; }
+    .screen.active { display: flex; }
+
+    /* Animated background */
+    .bg-pattern {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .bg-pattern::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(ellipse at 30% 20%, rgba(212, 162, 78, 0.06) 0%, transparent 50%),
+                  radial-gradient(ellipse at 70% 80%, rgba(78, 168, 125, 0.04) 0%, transparent 50%),
+                  radial-gradient(ellipse at 50% 50%, rgba(199, 91, 58, 0.03) 0%, transparent 40%);
+      animation: bgDrift 20s ease-in-out infinite;
+    }
+    @keyframes bgDrift {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      33% { transform: translate(-2%, 1%) rotate(1deg); }
+      66% { transform: translate(1%, -1%) rotate(-0.5deg); }
+    }
+
+    /* Grid overlay */
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-image:
+        linear-gradient(rgba(37, 51, 72, 0.15) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(37, 51, 72, 0.15) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+
+    .content { position: relative; z-index: 1; }
+
+    /* Start screen */
+    .title-glow {
+      text-shadow: 0 0 80px rgba(212, 162, 78, 0.3), 0 0 160px rgba(212, 162, 78, 0.1);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #B8862D);
+      color: #0B0F14;
+      font-weight: 700;
+      padding: 16px 48px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1.05rem;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      font-family: 'DM Sans', sans-serif;
+      letter-spacing: 0.5px;
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-primary::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, transparent, rgba(255,255,255,0.15), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.5s;
+    }
+    .btn-primary:hover::before { transform: translateX(100%); }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(212, 162, 78, 0.35);
+    }
+
+    /* Character select cards */
+    .char-card {
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 40px 32px;
+      cursor: pointer;
+      transition: all 0.4s ease;
+      position: relative;
+      overflow: hidden;
+      width: 280px;
+    }
+    .char-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--success));
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .char-card:not(.locked):hover {
+      border-color: var(--accent);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(212, 162, 78, 0.15);
+    }
+    .char-card:not(.locked):hover::before { opacity: 1; }
+
+    .char-card.locked {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: grayscale(0.5);
+    }
+    .char-card.locked::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 15, 20, 0.4);
+    }
+
+    .avatar-circle {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      margin: 0 auto 20px;
+    }
+
+    /* Influence meter */
+    .influence-bar-bg {
+      background: rgba(37, 51, 72, 0.5);
+      border-radius: 999px;
+      height: 12px;
+      overflow: hidden;
+      position: relative;
+    }
+    .influence-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+      position: relative;
+    }
+    .influence-bar-fill.man {
+      background: linear-gradient(90deg, var(--accent), #E8C468);
+      box-shadow: 0 0 12px rgba(212, 162, 78, 0.4);
+    }
+    .influence-bar-fill.woman {
+      background: linear-gradient(90deg, var(--danger), #D97A56);
+      box-shadow: 0 0 12px rgba(199, 91, 58, 0.3);
+    }
+
+    .influence-float {
+      position: absolute;
+      font-weight: 700;
+      font-size: 1.1rem;
+      pointer-events: none;
+      animation: floatUp 1.5s ease-out forwards;
+      z-index: 50;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-40px); }
+    }
+
+    /* Dialogue area */
+    .dialogue-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      position: relative;
+      max-width: 720px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .dialogue-box::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 32px;
+      right: 32px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.4;
+    }
+
+    .speaker-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 16px 6px 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .speaker-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .narrator-text {
+      font-style: italic;
+      color: var(--fg-muted);
+      border-left: 3px solid var(--accent);
+      padding-left: 16px;
+      margin-bottom: 20px;
+      line-height: 1.7;
+    }
+
+    .dialogue-text {
+      line-height: 1.8;
+      font-size: 1.05rem;
+      color: var(--fg);
+    }
+    .dialogue-text .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1.1em;
+      background: var(--accent);
+      margin-left: 2px;
+      animation: blink 0.8s step-end infinite;
+      vertical-align: text-bottom;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* Choice buttons */
+    .choice-btn {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      color: var(--fg);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.98rem;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-align: left;
+      line-height: 1.6;
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+    }
+    .choice-btn::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--accent);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .choice-btn:hover {
+      background: var(--card);
+      border-color: var(--accent);
+      transform: translateX(4px);
+    }
+    .choice-btn:hover::before { opacity: 1; }
+
+    /* Atmosphere text */
+    .atmosphere {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .atmosphere.man-atmo {
+      background: rgba(212, 162, 78, 0.1);
+      color: var(--accent);
+      border: 1px solid rgba(212, 162, 78, 0.2);
+    }
+    .atmosphere.woman-atmo {
+      background: rgba(199, 91, 58, 0.1);
+      color: var(--danger);
+      border: 1px solid rgba(199, 91, 58, 0.2);
+    }
+
+    /* Scene header */
+    .scene-header {
+      background: linear-gradient(135deg, var(--card), var(--bg-secondary));
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      max-width: 720px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* End screen */
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      text-align: center;
+    }
+    .stat-number {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2.5rem;
+      line-height: 1;
+    }
+
+    .comparison-bar {
+      height: 24px;
+      border-radius: 8px;
+      position: relative;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .comparison-fill {
+      height: 100%;
+      border-radius: 8px;
+      transition: width 2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Fade transitions */
+    .fade-in {
+      animation: fadeIn 0.6s ease-out forwards;
+    }
+    .fade-out {
+      animation: fadeOut 0.4s ease-in forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeOut {
+      from { opacity: 1; transform: translateY(0); }
+      to { opacity: 0; transform: translateY(-8px); }
+    }
+
+    .slide-up {
+      animation: slideUp 0.5s ease-out forwards;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Lock icon pulse */
+    .lock-pulse {
+      animation: lockPulse 2s ease-in-out infinite;
+    }
+    @keyframes lockPulse {
+      0%, 100% { opacity: 0.6; }
+      50% { opacity: 1; }
+    }
+
+    /* Round indicator dots */
+    .round-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--border);
+      transition: all 0.4s ease;
+    }
+    .round-dot.completed {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent-glow);
+    }
+    .round-dot.current {
+      background: var(--fg);
+      box-shadow: 0 0 8px rgba(228, 233, 240, 0.3);
+      transform: scale(1.3);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* Responsive */
+    @media (max-width: 640px) {
+      .char-card { width: 100%; max-width: 300px; padding: 28px 24px; }
+      .dialogue-box { padding: 24px 20px; }
+      .scene-header { padding: 12px 16px; }
+      .stat-number { font-size: 2rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-pattern"></div>
+  <div class="bg-grid"></div>
+
+  <!-- START SCREEN -->
+  <div id="startScreen" class="screen active flex-col items-center justify-center px-6 text-center content">
+    <div class="fade-in" style="max-width: 640px;">
+      <div style="color: var(--accent); font-weight: 600; letter-spacing: 4px; font-size: 0.8rem; text-transform: uppercase; margin-bottom: 24px;">
+        A Dialogue Simulation
+      </div>
+      <h1 class="serif title-glow" style="font-size: clamp(2.8rem, 8vw, 4.5rem); line-height: 1.1; margin-bottom: 28px; color: var(--fg);">
+        Equal Voice
+      </h1>
+      <p style="color: var(--fg-muted); font-size: 1.1rem; line-height: 1.8; margin-bottom: 12px; max-width: 520px; margin-left: auto; margin-right: auto;">
+        You've been invited to speak at a town council meeting. Your proposals are well-researched. Your arguments are sound.
+      </p>
+      <p style="color: var(--fg-muted); font-size: 1.1rem; line-height: 1.8; margin-bottom: 48px; max-width: 520px; margin-left: auto; margin-right: auto;">
+        But will they listen? That depends on something beyond your words.
+      </p>
+      <button class="btn-primary" onclick="showScreen('selectScreen')">Begin the Session</button>
+      <div style="margin-top: 64px; color: var(--border); font-size: 0.8rem;">
+        <i class="fa-solid fa-triangle-exclamation" style="margin-right: 6px;"></i>
+        This experience explores gender bias in political representation
+      </div>
+    </div>
+  </div>
+
+  <!-- CHARACTER SELECT SCREEN -->
+  <div id="selectScreen" class="screen flex-col items-center justify-center px-6 content">
+    <div class="fade-in" style="max-width: 680px; width: 100%; text-align: center;">
+      <h2 class="serif" style="font-size: 2rem; margin-bottom: 8px;">Choose Your Speaker</h2>
+      <p style="color: var(--fg-muted); margin-bottom: 48px;">The same ideas. The same room. A different reality.</p>
+      <div style="display: flex; gap: 24px; justify-content: center; flex-wrap: wrap;">
+        <!-- Man Card -->
+        <div class="char-card" onclick="startGame('man')" role="button" tabindex="0" aria-label="Play as Man">
+          <div class="avatar-circle" style="background: linear-gradient(135deg, rgba(212,162,78,0.2), rgba(212,162,78,0.05)); border: 2px solid rgba(212,162,78,0.3);">
+            <i class="fa-solid fa-user" style="color: var(--accent);"></i>
+          </div>
+          <h3 class="serif" style="font-size: 1.3rem; margin-bottom: 8px;">Man</h3>
+          <p style="color: var(--fg-muted); font-size: 0.9rem; line-height: 1.6;">Your voice carries weight. Your ideas gain traction. The room listens.</p>
+          <div style="margin-top: 20px; color: var(--accent); font-size: 0.85rem; font-weight: 600;">
+            <i class="fa-solid fa-play" style="margin-right: 6px;"></i>Available
+          </div>
+        </div>
+        <!-- Woman Card -->
+        <div class="char-card locked" id="womanCard" role="button" aria-label="Play as Woman - Locked" aria-disabled="true">
+          <div class="avatar-circle" style="background: linear-gradient(135deg, rgba(199,91,58,0.2), rgba(199,91,58,0.05)); border: 2px solid rgba(199,91,58,0.2);">
+            <i class="fa-solid fa-user" style="color: var(--danger);"></i>
+          </div>
+          <h3 class="serif" style="font-size: 1.3rem; margin-bottom: 8px;">Woman</h3>
+          <p style="color: var(--fg-muted); font-size: 0.9rem; line-height: 1.6;">Your voice is questioned. Your ideas are dismissed. The room talks over you.</p>
+          <div style="margin-top: 20px; color: var(--fg-muted); font-size: 0.85rem; font-weight: 500;" id="womanCardStatus">
+            <i class="fa-solid fa-lock lock-pulse" style="margin-right: 6px;"></i>Complete Man mode first
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="gameScreen" class="screen flex-col px-4 py-6 content" style="min-height: 100vh;">
+    <div style="max-width: 760px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; flex: 1;">
+
+      <!-- Top bar: Round + Influence -->
+      <div class="scene-header">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span id="roundLabel" style="font-weight: 700; font-size: 0.9rem; color: var(--accent);">Round 1 / 6</span>
+          <div style="display: flex; gap: 6px;" id="roundDots"></div>
+        </div>
+        <div id="atmosphereBadge" class="atmosphere man-atmo">
+          <i class="fa-solid fa-eye"></i>
+          <span id="atmosphereText">Engaged</span>
+        </div>
+      </div>
+
+      <!-- Influence Meter -->
+      <div style="max-width: 720px; width: 100%; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--fg-muted);">
+            <i class="fa-solid fa-bullhorn" style="margin-right: 4px;"></i> Influence
+          </span>
+          <span id="influenceNumber" style="font-weight: 700; font-size: 0.95rem; color: var(--accent);">50</span>
+        </div>
+        <div class="influence-bar-bg">
+          <div class="influence-bar-fill man" id="influenceFill" style="width: 50%;"></div>
+        </div>
+      </div>
+
+      <!-- Narrator -->
+      <div id="narratorArea" style="max-width: 720px; width: 100%; margin: 0 auto; display: none;">
+        <div class="narrator-text" id="narratorText"></div>
+      </div>
+
+      <!-- Dialogue Box -->
+      <div class="dialogue-box" id="dialogueBox">
+        <div class="speaker-badge" id="speakerBadge">
+          <div class="speaker-dot" id="speakerDot" style="background: rgba(212,162,78,0.2); color: var(--accent);">D</div>
+          <span id="speakerName">Council Member Davis</span>
+        </div>
+        <div class="dialogue-text" id="dialogueText"></div>
+      </div>
+
+      <!-- Choices -->
+      <div id="choicesArea" style="max-width: 720px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px;">
+      </div>
+
+      <!-- NPC Response Area (shown after choice) -->
+      <div id="responseArea" style="max-width: 720px; width: 100%; margin: 0 auto; display: none;">
+        <div class="dialogue-box" style="border-color: rgba(212,162,78,0.2);">
+          <div class="speaker-badge">
+            <div class="speaker-dot" style="background: rgba(212,162,78,0.2); color: var(--accent);">D</div>
+            <span>Council Member Davis</span>
+          </div>
+          <div class="dialogue-text" id="responseText"></div>
+        </div>
+        <div style="text-align: center; margin-top: 20px;">
+          <button class="btn-primary" id="continueBtn" onclick="nextRound()" style="padding: 12px 36px; font-size: 0.95rem;">
+            Continue
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- END SCREEN -->
+  <div id="endScreen" class="screen flex-col items-center justify-center px-6 content">
+    <div class="fade-in" style="max-width: 720px; width: 100%; text-align: center;">
+      <div id="endContent"></div>
+    </div>
+  </div>
+
+  <script>
+    /* ======================
+       DIALOGUE DATA
+       ====================== */
+    const dialogueData = [
+      {
+        scene: "Town Hall — Budget Allocation",
+        narrator_man: "The council chamber quiets as you rise to speak. Faces turn toward you, attentive and expectant. Council Member Davis nods for you to begin.",
+        narrator_woman: "You stand to speak. A few council members glance up from their notes. Council Member Davis shuffles papers, waiting for you to start.",
+        atmosphere_man: "Engaged",
+        atmosphere_woman: "Polite",
+        topic: "Our town has a budget surplus this year. As a concerned citizen, where do you think we should direct these funds?",
+        choices: [
+          {
+            text: "We should invest in infrastructure — roads and bridges are the backbone of a thriving community.",
+            response_man: "Absolutely right. Infrastructure is the foundation everything else is built on. I'll make sure your input is front and center in the proposal. The committee values this perspective.",
+            response_woman: "Infrastructure is certainly a consideration, but I think we need someone with more technical background to properly assess those needs. It's more complex than it might appear.",
+            influence_man: 14,
+            influence_woman: -2
+          },
+          {
+            text: "Education funding should be our top priority — it's the single best long-term investment a community can make.",
+            response_man: "Excellent point. You clearly understand where the real value lies. Education investment pays dividends for generations. Let's put that at the top of the agenda.",
+            response_woman: "Education is a nice ideal, but we have to be realistic about immediate returns. Let's focus on what moves the needle now, not theoretical long-term benefits.",
+            influence_man: 15,
+            influence_woman: -3
+          }
+        ]
+      },
+      {
+        scene: "Town Hall — Healthcare Access",
+        narrator_man: "Your influence in the room is growing. When you speak, people lean in. Council Member Davis gestures for your input on the next agenda item.",
+        narrator_woman: "You speak with the same conviction, but the room feels different — like your words have to fight for space. Davis barely looks up as he opens the next topic.",
+        atmosphere_man: "Receptive",
+        atmosphere_woman: "Restless",
+        topic: "We're planning a new community health clinic. What should guide our approach to healthcare access?",
+        choices: [
+          {
+            text: "We need to ensure the clinic serves all neighborhoods equally — especially underserved communities that have been neglected for years.",
+            response_man: "Well said. Equal access is fundamental to community health. Your perspective on this is invaluable — would you consider joining the health advisory committee? We need voices like yours.",
+            response_woman: "That's a lofty goal, but the logistics are more complicated than you might realize. We can't just wave a wand and fix systemic issues. We need practical, actionable steps.",
+            influence_man: 14,
+            influence_woman: -2
+          },
+          {
+            text: "Preventive care should be the primary focus — it saves money and lives in the long run.",
+            response_man: "Spot on. Preventive care is exactly the kind of strategic thinking we need more of around here. I'll champion this personally. This is the vision we've been missing.",
+            response_woman: "Preventive care sounds wonderful in theory, but the budget realities don't really support that approach. We need solutions that work within our constraints, not idealistic frameworks.",
+            influence_man: 13,
+            influence_woman: -1
+          }
+        ]
+      },
+      {
+        scene: "Town Hall — Environmental Policy",
+        narrator_man: "The council is clearly valuing your input. Notes are being taken on your suggestions. When you pause, people wait for you to continue.",
+        narrator_woman: "You notice the same points you've been making are being rephrased by others — but only when a male council member repeats them. Your original words seem to evaporate.",
+        atmosphere_man: "Inspired",
+        atmosphere_woman: "Dismissive",
+        topic: "A corporation wants to expand their factory near the river. There are serious environmental concerns. What's your position?",
+        choices: [
+          {
+            text: "We cannot sacrifice our environment for short-term economic gains. The river ecosystem is irreplaceable.",
+            response_man: "I completely agree. You've articulated exactly what many of us have been feeling but couldn't put into words. We'll push back on the expansion — your voice made the difference today.",
+            response_woman: "Environmental concerns are certainly valid, but we have to be realistic about the jobs this would create. It's not as simple as just saying no. People need paychecks, not just clean rivers.",
+            influence_man: 15,
+            influence_woman: -3
+          },
+          {
+            text: "Green jobs and sustainable industry could actually bring more economic growth than the factory ever would.",
+            response_man: "A compelling argument. The green economy IS the future — and you've made the case better than any report I've read. Let's draft a green development resolution immediately.",
+            response_woman: "That's an optimistic view, but the data on green job growth is still quite mixed. We shouldn't bet the town's economic future on speculation. Let's stick with proven strategies.",
+            influence_man: 14,
+            influence_woman: -2
+          }
+        ]
+      },
+      {
+        scene: "Town Hall — Public Safety",
+        narrator_man: "By now, other council members are referencing your earlier points. Your words are shaping the conversation. Davis asks for your thoughts directly.",
+        narrator_woman: "You've been trying to steer the conversation all evening, but each time you make a point, it's acknowledged briefly and then the discussion moves on — without your input reflected in any decisions.",
+        atmosphere_man: "Collaborative",
+        atmosphere_woman: "Condescending",
+        topic: "There's a proposal for community policing reforms. The community is divided. What direction should we take?",
+        choices: [
+          {
+            text: "Community-based policing builds trust and reduces crime more effectively than traditional enforcement alone.",
+            response_man: "You're absolutely right. Trust is the foundation of effective policing — and you've articulated the community's needs perfectly. We'll implement community oversight based on your recommendation.",
+            response_woman: "Community policing sounds good on paper, but have you actually looked at the implementation challenges? It's more complicated than just saying 'build trust.' We need evidence-based approaches.",
+            influence_man: 13,
+            influence_woman: -3
+          },
+          {
+            text: "We need accountability and transparency in law enforcement — it protects everyone, including the officers themselves.",
+            response_man: "Exactly. Transparency isn't anti-police — it's pro-community. I'll make sure this is a centerpiece of our reform package. Your leadership on this issue is commendable.",
+            response_woman: "Accountability is important, of course, but we shouldn't be too hasty to change systems that are already working. Let's not fix what isn't broken. Change for change's sake helps no one.",
+            influence_man: 14,
+            influence_woman: -2
+          }
+        ]
+      },
+      {
+        scene: "Town Hall — Economic Development",
+        narrator_man: "You've become the unofficial voice of this meeting. When you speak, pens move. Your proposals aren't just heard — they're adopted.",
+        narrator_woman: "You've presented thorough, well-researched ideas all evening. Yet the summary on the whiteboard barely reflects anything you've said. It's as if you weren't in the room.",
+        atmosphere_man: "Electrified",
+        atmosphere_woman: "Indifferent",
+        topic: "How should we approach long-term economic development for the community?",
+        choices: [
+          {
+            text: "Small businesses are the backbone of our local economy — we should prioritize grants and direct support for them.",
+            response_man: "Couldn't agree more. Your advocacy for local business is exactly what this council needs. We'll establish a small business initiative immediately — and we want you to lead it.",
+            response_woman: "Obviously small businesses matter — everyone knows that. But we need strategies that actually move the needle, not just talking points. What's your concrete plan? We need specifics, not generalities.",
+            influence_man: 16,
+            influence_woman: -2
+          },
+          {
+            text: "We should create mentorship and seed funding programs for new entrepreneurs, especially in underserved communities.",
+            response_man: "Brilliant idea. Mentorship creates sustainable, generational growth. We'll allocate funding for this program and I want you to design the framework. This could transform our community.",
+            response_woman: "Mentorship programs are well-intentioned, but the return on investment isn't really proven. We should stick with proven economic development strategies rather than experimental approaches.",
+            influence_man: 15,
+            influence_woman: -3
+          }
+        ]
+      },
+      {
+        scene: "Town Hall — Final Proposal",
+        narrator_man: "This is your moment. The council has given you the floor to present your vision for the town's future. The room is yours.",
+        narrator_woman: "One last chance. You're given the floor — briefly — to present your vision. A few people are already packing up. But you speak anyway.",
+        atmosphere_man: "Captivated",
+        atmosphere_woman: "Checked Out",
+        topic: "You've been given the chance to present your vision for the town's future to the full council. Make it count.",
+        choices: [
+          {
+            text: "A community thrives when all voices are heard. My proposals invest in people, infrastructure, and sustainability — and I believe this council has the wisdom to see that through.",
+            response_man: "After a moment of silence, the room erupts in applause. \"An inspiring vision,\" Davis says, standing. \"This council fully endorses your proposals. We'd like you to chair the implementation committee. Your voice has truly shaped this community's future.\"",
+            response_woman: "Davis glances at the clock. \"That's a nice speech, but we'll need to review the specifics more carefully. Perhaps we can table these proposals for further study.\" He turns to another council member. \"Jim, didn't you have some thoughts on this?\" Your proposals are never mentioned again.",
+            influence_man: 18,
+            influence_woman: -5
+          },
+          {
+            text: "The data is clear — investing in education, healthcare, and green infrastructure pays for itself many times over. These aren't just ideas. They're evidence-based strategies with proven results.",
+            response_man: "\"The evidence speaks for itself — and so do you.\" Davis announces a unanimous vote to adopt your framework. \"Your analytical approach has won us all over. We're implementing this starting next quarter.\" Your ideas become policy.",
+            response_woman: "\"Data can be interpreted many ways.\" Davis waves dismissively. \"I'm sure your research is thorough, but we'll need our own committee to review before making any commitments. Thank you for your... enthusiasm.\" Someone whispers \"emotional\" as you sit down.",
+            influence_man: 17,
+            influence_woman: -5
+          }
+        ]
+      }
+    ];
+
+    /* ======================
+       GAME STATE
+       ====================== */
+    let gameState = {
+      mode: null,           // 'man' or 'woman'
+      currentRound: 0,
+      influence: 50,
+      manInfluence: null,    // stored after completing man mode
+      womanInfluence: null,
+      manCompleted: false,
+      choices: []
+    };
+
+    /* ======================
+       SCREEN MANAGEMENT
+       ====================== */
+    function showScreen(screenId) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const screen = document.getElementById(screenId);
+      screen.classList.add('active');
+      // Trigger fade-in on children
+      const fadeEls = screen.querySelectorAll('.fade-in');
+      fadeEls.forEach(el => {
+        el.style.animation = 'none';
+        el.offsetHeight; // reflow
+        el.style.animation = '';
+      });
+    }
+
+    /* ======================
+       GAME LOGIC
+       ====================== */
+    function startGame(mode) {
+      if (mode === 'woman' && !gameState.manCompleted) return;
+
+      gameState.mode = mode;
+      gameState.currentRound = 0;
+      gameState.influence = 50;
+      gameState.choices = [];
+
+      // Update influence bar style
+      const fill = document.getElementById('influenceFill');
+      fill.className = 'influence-bar-fill ' + mode;
+
+      // Update atmosphere badge style
+      const badge = document.getElementById('atmosphereBadge');
+      badge.className = 'atmosphere ' + mode + '-atmo';
+
+      // Update influence number color
+      const numEl = document.getElementById('influenceNumber');
+      numEl.style.color = mode === 'man' ? 'var(--accent)' : 'var(--danger)';
+
+      showScreen('gameScreen');
+      renderRound();
+    }
+
+    function renderRound() {
+      const data = dialogueData[gameState.currentRound];
+      const mode = gameState.mode;
+
+      // Update round label
+      document.getElementById('roundLabel').textContent = `Round ${gameState.currentRound + 1} / ${dialogueData.length}`;
+
+      // Update round dots
+      const dotsContainer = document.getElementById('roundDots');
+      dotsContainer.innerHTML = '';
+      for (let i = 0; i < dialogueData.length; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'round-dot';
+        if (i < gameState.currentRound) dot.classList.add('completed');
+        if (i === gameState.currentRound) dot.classList.add('current');
+        dotsContainer.appendChild(dot);
+      }
+
+      // Update atmosphere
+      document.getElementById('atmosphereText').textContent =
+        mode === 'man' ? data.atmosphere_man : data.atmosphere_woman;
+
+      // Narrator text
+      const narratorArea = document.getElementById('narratorArea');
+      const narratorText = document.getElementById('narratorText');
+      const narratorContent = mode === 'man' ? data.narrator_man : data.narrator_woman;
+      narratorArea.style.display = 'block';
+      narratorText.textContent = narratorContent;
+      narratorArea.classList.remove('slide-up');
+      void narratorArea.offsetHeight;
+      narratorArea.classList.add('slide-up');
+
+      // Dialogue - type out the topic
+      const dialogueText = document.getElementById('dialogueText');
+      dialogueText.innerHTML = '';
+      const responseArea = document.getElementById('responseArea');
+      responseArea.style.display = 'none';
+
+      typeText(dialogueText, data.topic, 18, () => {
+        renderChoices(data.choices);
+      });
+      
+      dialogueText.textContent = data.topic;
+      renderChoices(data.choices);
+
+      // Hide choices while typing
+      document.getElementById('choicesArea').innerHTML = '';
+    }
+
+    function typeText(element, text, speed, callback) {
+      let i = 0;
+      element.innerHTML = '<span class="cursor"></span>';
+      const cursor = element.querySelector('.cursor');
+
+      function type() {
+        if (i < text.length) {
+          cursor.before(text.charAt(i));
+          i++;
+          setTimeout(type, speed);
+        } else {
+          if (cursor) cursor.remove();
+          if (callback) callback();
+        }
+      }
+      type();
+    }
+
+    function renderChoices(choices) {
+      const area = document.getElementById('choicesArea');
+      area.innerHTML = '';
+
+      choices.forEach((choice, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'choice-btn slide-up';
+        btn.style.animationDelay = (idx * 0.12) + 's';
+        btn.style.opacity = '0';
+        btn.innerHTML = `<span style="color: var(--accent); font-weight: 700; margin-right: 8px;">${idx === 0 ? 'A' : 'B'}</span>${choice.text}`;
+        btn.onclick = () => makeChoice(idx);
+        btn.setAttribute('role', 'button');
+        btn.setAttribute('aria-label', choice.text);
+        area.appendChild(btn);
+      });
+    }
+
+    function makeChoice(choiceIdx) {
+      const data = dialogueData[gameState.currentRound];
+      const mode = gameState.mode;
+      const choice = data.choices[choiceIdx];
+
+      // Record choice
+      gameState.choices.push(choiceIdx);
+
+      // Calculate influence change
+      const influenceChange = mode === 'man' ? choice.influence_man : choice.influence_woman;
+      const oldInfluence = gameState.influence;
+      gameState.influence = Math.max(0, Math.min(100, gameState.influence + influenceChange));
+
+      // Show floating influence change
+      showInfluenceFloat(influenceChange);
+
+      // Animate influence bar
+      updateInfluenceBar();
+
+      // Disable choice buttons
+      document.querySelectorAll('.choice-btn').forEach(btn => {
+        btn.disabled = true;
+        btn.style.opacity = '0.4';
+        btn.style.pointerEvents = 'none';
+      });
+
+      // Highlight selected
+      const buttons = document.querySelectorAll('.choice-btn');
+      if (buttons[choiceIdx]) {
+        buttons[choiceIdx].style.opacity = '1';
+        buttons[choiceIdx].style.borderColor = 'var(--accent)';
+        buttons[choiceIdx].style.background = 'var(--card)';
+      }
+
+      // Show NPC response after a short delay
+      setTimeout(() => {
+        const responseArea = document.getElementById('responseArea');
+        const responseText = document.getElementById('responseText');
+        responseArea.style.display = 'block';
+        responseArea.classList.remove('slide-up');
+        void responseArea.offsetHeight;
+        responseArea.classList.add('slide-up');
+
+        const responseContent = mode === 'man' ? choice.response_man : choice.response_woman;
+        responseText.innerHTML = '';
+        typeText(responseText, responseContent, 14, null);
+
+        // Update continue button text
+        const continueBtn = document.getElementById('continueBtn');
+        if (gameState.currentRound >= dialogueData.length - 1) {
+          continueBtn.textContent = 'See Results';
+        } else {
+          continueBtn.textContent = 'Continue';
+        }
+      }, 600);
+    }
+
+    function showInfluenceFloat(change) {
+      const numEl = document.getElementById('influenceNumber');
+      const float = document.createElement('div');
+      float.className = 'influence-float';
+      float.textContent = change > 0 ? `+${change}` : `${change}`;
+      float.style.color = change > 0 ? 'var(--success)' : 'var(--danger)';
+      float.style.left = numEl.offsetLeft + 'px';
+      float.style.top = (numEl.offsetTop - 10) + 'px';
+      numEl.parentElement.style.position = 'relative';
+      numEl.parentElement.appendChild(float);
+      setTimeout(() => float.remove(), 1600);
+    }
+
+    function updateInfluenceBar() {
+      const fill = document.getElementById('influenceFill');
+      const numEl = document.getElementById('influenceNumber');
+      fill.style.width = gameState.influence + '%';
+      numEl.textContent = gameState.influence;
+    }
+
+    function nextRound() {
+      gameState.currentRound++;
+
+      if (gameState.currentRound >= dialogueData.length) {
+        endGame();
+        return;
+      }
+
+      // Reset and render next round
+      document.getElementById('responseArea').style.display = 'none';
+      renderRound();
+    }
+
+    /* ======================
+       END GAME
+       ====================== */
+    function endGame() {
+      const mode = gameState.mode;
+
+      if (mode === 'man') {
+        gameState.manInfluence = gameState.influence;
+        gameState.manCompleted = true;
+        showManEndScreen();
+      } else {
+        gameState.womanInfluence = gameState.influence;
+        showWomanEndScreen();
+      }
+    }
+
+    function showManEndScreen() {
+      const influence = gameState.manInfluence;
+      const endContent = document.getElementById('endContent');
+
+      endContent.innerHTML = `
+        <div style="color: var(--accent); font-weight: 600; letter-spacing: 3px; font-size: 0.8rem; text-transform: uppercase; margin-bottom: 20px;">Session Complete</div>
+        <h2 class="serif" style="font-size: 2.2rem; margin-bottom: 16px;">Your Voice Was Heard</h2>
+        <p style="color: var(--fg-muted); font-size: 1.05rem; line-height: 1.8; max-width: 520px; margin: 0 auto 36px;">
+          Your proposals were adopted. Your ideas shaped policy. The council not only listened — they asked you to lead. This is how the system is supposed to work. This is what it feels like to be heard.
+        </p>
+
+        <div class="stat-card" style="max-width: 360px; margin: 0 auto 36px; border-color: rgba(212,162,78,0.2);">
+          <div style="color: var(--fg-muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Final Influence Score</div>
+          <div class="stat-number" style="color: var(--accent);">${influence}</div>
+          <div style="margin-top: 12px;">
+            <div class="comparison-bar" style="background: rgba(37,51,72,0.5);">
+              <div class="comparison-fill" style="width: ${influence}%; background: linear-gradient(90deg, var(--accent), #E8C468);"></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; max-width: 520px; margin: 0 auto 36px; text-align: left;">
+          <p style="color: var(--fg-muted); font-size: 0.95rem; line-height: 1.8;">
+            <i class="fa-solid fa-info-circle" style="color: var(--accent); margin-right: 6px;"></i>
+            You played as a man. Your words were met with agreement, validation, and action. Now, experience the same meeting — the same ideas, the same conviction — as a woman.
+          </p>
+        </div>
+
+        <button class="btn-primary" onclick="unlockAndSelectWoman()">
+          <i class="fa-solid fa-lock-open" style="margin-right: 8px;"></i>Play as Woman
+        </button>
+      `;
+
+      showScreen('endScreen');
+    }
+
+    function unlockAndSelectWoman() {
+      // Unlock woman card
+      const womanCard = document.getElementById('womanCard');
+      womanCard.classList.remove('locked');
+      womanCard.onclick = () => startGame('woman');
+      womanCard.setAttribute('aria-label', 'Play as Woman');
+      womanCard.setAttribute('aria-disabled', 'false');
+
+      const status = document.getElementById('womanCardStatus');
+      status.innerHTML = '<i class="fa-solid fa-play" style="margin-right: 6px;"></i>Available';
+      status.style.color = 'var(--danger)';
+
+      showScreen('selectScreen');
+    }
+
+    function showWomanEndScreen() {
+      const womanInfluence = gameState.womanInfluence;
+      const manInfluence = gameState.manInfluence || 85; // fallback
+      const endContent = document.getElementById('endContent');
+      const gap = manInfluence - womanInfluence;
+
+      endContent.innerHTML = `
+        <div style="color: var(--danger); font-weight: 600; letter-spacing: 3px; font-size: 0.8rem; text-transform: uppercase; margin-bottom: 20px;">Session Complete</div>
+        <h2 class="serif" style="font-size: 2.2rem; margin-bottom: 16px;">Your Voice Was Silenced</h2>
+        <p style="color: var(--fg-muted); font-size: 1.05rem; line-height: 1.8; max-width: 540px; margin: 0 auto 36px;">
+          You said the same things. You made the same arguments. You brought the same expertise. But your words were dismissed, questioned, and talked over. Your proposals were tabled. Your ideas were credited to someone else.
+        </p>
+
+        <!-- Comparison -->
+        <div style="max-width: 480px; margin: 0 auto 36px;">
+          <div class="stat-card" style="margin-bottom: 12px; border-color: rgba(212,162,78,0.2);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span style="font-size: 0.85rem; color: var(--fg-muted);">Man's Influence</span>
+              <span class="serif" style="font-size: 1.5rem; color: var(--accent);">${manInfluence}</span>
+            </div>
+            <div class="comparison-bar" style="background: rgba(37,51,72,0.5);">
+              <div class="comparison-fill" id="manCompareBar" style="width: 0%; background: linear-gradient(90deg, var(--accent), #E8C468);"></div>
+            </div>
+          </div>
+          <div class="stat-card" style="border-color: rgba(199,91,58,0.2);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span style="font-size: 0.85rem; color: var(--fg-muted);">Woman's Influence</span>
+              <span class="serif" style="font-size: 1.5rem; color: var(--danger);">${womanInfluence}</span>
+            </div>
+            <div class="comparison-bar" style="background: rgba(37,51,72,0.5);">
+              <div class="comparison-fill" id="womanCompareBar" style="width: 0%; background: linear-gradient(90deg, var(--danger), #D97A56);"></div>
+            </div>
+          </div>
+          <div style="text-align: center; margin-top: 16px; font-size: 0.95rem; color: var(--fg-muted);">
+            Same words. Same ideas. <span style="color: var(--danger); font-weight: 700;">${gap} points</span> of influence apart.
+          </div>
+        </div>
+
+        <!-- Real Statistics -->
+        <div style="background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 32px; max-width: 540px; margin: 0 auto 40px; text-align: left;">
+          <h3 class="serif" style="font-size: 1.4rem; margin-bottom: 24px; text-align: center;">The Reality Behind the Simulation</h3>
+          <div style="display: flex; flex-direction: column; gap: 20px;">
+
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="min-width: 48px; height: 48px; border-radius: 10px; background: rgba(199,91,58,0.1); display: flex; align-items: center; justify-content: center; color: var(--danger); font-weight: 800; font-size: 1.1rem;">26%</div>
+              <div>
+                <div style="font-weight: 600; margin-bottom: 2px;">Women hold only 26.5% of parliamentary seats worldwide</div>
+                <div style="color: var(--fg-muted); font-size: 0.85rem;">Source: UN Women, 2023</div>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="min-width: 48px; height: 48px; border-radius: 10px; background: rgba(199,91,58,0.1); display: flex; align-items: center; justify-content: center; color: var(--danger); font-weight: 800; font-size: 1.1rem;">13</div>
+              <div>
+                <div style="font-weight: 600; margin-bottom: 2px;">Only 13 countries currently have a woman head of state</div>
+                <div style="color: var(--fg-muted); font-size: 0.85rem;">Source: UN Women, 2023</div>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="min-width: 48px; height: 48px; border-radius: 10px; background: rgba(199,91,58,0.1); display: flex; align-items: center; justify-content: center; color: var(--danger); font-weight: 800; font-size: 1.1rem;">4x</div>
+              <div>
+                <div style="font-weight: 600; margin-bottom: 2px;">Women are 4x more likely than men to be interrupted in political debates</div>
+                <div style="color: var(--fg-muted); font-size: 0.85rem;">Source: Victoria L. Brescoll, Yale University</div>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="min-width: 48px; height: 48px; border-radius: 10px; background: rgba(199,91,58,0.1); display: flex; align-items: center; justify-content: center; color: var(--danger); font-weight: 800; font-size: 1rem;">2063</div>
+              <div>
+                <div style="font-weight: 600; margin-bottom: 2px;">At the current rate, gender parity in national legislatures won't be reached until 2063</div>
+                <div style="color: var(--fg-muted); font-size: 0.85rem;">Source: Inter-Parliamentary Union, 2023</div>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="min-width: 48px; height: 48px; border-radius: 10px; background: rgba(199,91,58,0.1); display: flex; align-items: center; justify-content: center; color: var(--danger); font-weight: 800; font-size: 1.1rem;">119</div>
+              <div>
+                <div style="font-weight: 600; margin-bottom: 2px;">119 countries have never had a woman leader</div>
+                <div style="color: var(--fg-muted); font-size: 0.85rem;">Source: UN Women, 2023</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <div style="max-width: 540px; margin: 0 auto 36px; padding: 24px; border-left: 3px solid var(--danger); background: rgba(199,91,58,0.05); border-radius: 0 12px 12px 0;">
+          <p style="font-size: 1.05rem; line-height: 1.8; color: var(--fg);">
+            This simulation used <strong>the exact same dialogue choices</strong> for both modes. The only variable was the gender of the speaker. The difference in outcome was not about the quality of ideas — it was about who was delivering them.
+          </p>
+        </div>
+
+        <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
+          <button class="btn-primary" onclick="resetGame()" style="background: linear-gradient(135deg, var(--card), var(--bg-secondary)); color: var(--fg); border: 1px solid var(--border);">
+            Play Again
+          </button>
+          <button class="btn-primary" onclick="shareMessage()" style="padding: 16px 32px;">
+            <i class="fa-solid fa-share-nodes" style="margin-right: 8px;"></i>Spread the Word
+          </button>
+        </div>
+      `;
+
+      showScreen('endScreen');
+
+      // Animate comparison bars
+      setTimeout(() => {
+        const manBar = document.getElementById('manCompareBar');
+        const womanBar = document.getElementById('womanCompareBar');
+        if (manBar) manBar.style.width = manInfluence + '%';
+        if (womanBar) womanBar.style.width = womanInfluence + '%';
+      }, 300);
+    }
+
+    function resetGame() {
+      gameState = {
+        mode: null,
+        currentRound: 0,
+        influence: 50,
+        manInfluence: null,
+        womanInfluence: null,
+        manCompleted: false,
+        choices: []
+      };
+      // Re-lock woman card
+      const womanCard = document.getElementById('womanCard');
+      womanCard.classList.add('locked');
+      womanCard.onclick = null;
+      womanCard.setAttribute('aria-label', 'Play as Woman - Locked');
+      womanCard.setAttribute('aria-disabled', 'true');
+      const status = document.getElementById('womanCardStatus');
+      status.innerHTML = '<i class="fa-solid fa-lock lock-pulse" style="margin-right: 6px;"></i>Complete Man mode first';
+      status.style.color = 'var(--fg-muted)';
+
+      showScreen('startScreen');
+    }
+
+    function shareMessage() {
+      const text = `I played "Equal Voice" — a simulation showing how the same political ideas are received differently based on gender. My man score: ${gameState.manInfluence}. My woman score: ${gameState.womanInfluence}. Same words, different reality. #EqualVoice`;
+      if (navigator.share) {
+        navigator.share({ title: 'Equal Voice', text: text }).catch(() => {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('Message copied to clipboard');
+        }).catch(() => {
+          showToast('Could not copy message');
+        });
+      }
+    }
+
+    /* Toast notification */
+    function showToast(message) {
+      const existing = document.querySelector('.toast-notification');
+      if (existing) existing.remove();
+
+      const toast = document.createElement('div');
+      toast.className = 'toast-notification';
+      toast.textContent = message;
+      Object.assign(toast.style, {
+        position: 'fixed',
+        bottom: '32px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        background: 'var(--card)',
+        border: '1px solid var(--accent)',
+        color: 'var(--fg)',
+        padding: '12px 24px',
+        borderRadius: '8px',
+        fontSize: '0.9rem',
+        zIndex: '9999',
+        animation: 'fadeIn 0.3s ease-out',
+        boxShadow: '0 8px 32px rgba(0,0,0,0.4)'
+      });
+      document.body.appendChild(toast);
+      setTimeout(() => {
+        toast.style.animation = 'fadeOut 0.3s ease-in forwards';
+        setTimeout(() => toast.remove(), 300);
+      }, 2500);
+    }
+
+    /* Keyboard support for char cards */
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const focused = document.activeElement;
+        if (focused && focused.classList.contains('char-card') && !focused.classList.contains('locked')) {
+          focused.click();
+        }
+      }
+    });
+
+    /* Skip typing animation on click */
+    let typingInterval = null;
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('.choice-btn') || e.target.closest('button')) return;
+      // If clicking during typing, complete it instantly
+      const dialogueText = document.getElementById('dialogueText');
+      if (dialogueText && dialogueText.querySelector('.cursor')) {
+        // Find the current typing element and complete it
+        const cursor = dialogueText.querySelector('.cursor');
+        if (cursor) cursor.remove();
+      }
+      const responseText = document.getElementById('responseText');
+      if (responseText && responseText.querySelector('.cursor')) {
+        const cursor = responseText.querySelector('.cursor');
+        if (cursor) cursor.remove();
+      }
+    });
+  </script>
+</body>
+</html>
